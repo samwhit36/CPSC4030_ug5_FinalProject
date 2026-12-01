@@ -1,45 +1,107 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta charset="utf-8">
     <title>Tracking Model Dashboard</title>
     <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+        }
+
         body {
             font-family: sans-serif;
             color: #333;
-            margin: 16px auto;
-            max-width: 1400px;
-            padding: 0 16px;
+            height: 100vh;
+            padding: 10px 20px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
         }
+
         header {
             display: flex;
             align-items: center;
-            gap: 16px;
-            margin-bottom: 10px;
+            gap: 18px;
+            margin-bottom: 8px;
+            flex-shrink: 0;
         }
-        h1 { font-size: 20px; margin: 0; }
-        #selection-label { font-size: 14px; color: #555; flex: 1; }
+
+        h1 {
+            font-size: 22px;
+            margin: 0;
+            white-space: nowrap;
+        }
+
+        #selection-label {
+            flex: 1;
+            font-size: 14px;
+            color: #555;
+        }
+
         button {
-            font-size: 13px;
-            padding: 6px 12px;
-            border: 1px solid #aaa;
-            border-radius: 4px;
-            background: #f5f5f5;
+            padding: 7px 13px;
             cursor: pointer;
         }
-        button:hover { background: #e8e8e8; }
 
         .grid {
             display: grid;
-            grid-template-columns: 5fr 6fr;
+            grid-template-columns: 1fr 1.2fr;
+            grid-template-rows: 1fr 1fr 0.8fr;
+            grid-template-areas:
+        "bar scatter"
+        "heatmap scatter"
+        "chart4 chart5";
             gap: 12px;
-            align-items: start;
+            flex: 1;
+            min-height: 0;
+            min-width: 0;
         }
-        .left { display: flex; flex-direction: column; gap: 8px; }
-        .full { margin-top: 12px; }
 
-        svg { width: 100%; height: auto; display: block; }
-        .clickable { cursor: pointer; }
+        #barchart {
+            grid-area: bar;
+        }
+
+        #heatmap {
+            grid-area: heatmap;
+        }
+
+        #scatter {
+            grid-area: scatter;
+        }
+
+        #cell-detail {
+            grid-area: chart4;
+        }
+
+        #directional {
+            grid-area: directional;
+        }
+
+        svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+            min-width: 0;
+            min-height: 0;
+        }
+
+        @media (max-width: 850px) {
+            body {
+                height: auto;
+                min-height: 100vh;
+                overflow: auto;
+            }
+
+            .grid {
+                grid-template-columns: 1fr;
+            }
+        }
     </style>
 </head>
 <body>
@@ -51,15 +113,11 @@
     </header>
 
     <div class="grid">
-        <div class="left">
-            <svg id="barchart"></svg>
-            <svg id="heatmap"></svg>
-        </div>
+        <svg id="barchart"></svg>
         <svg id="scatter"></svg>
-    </div>
-
-    <div class="full">
-        <svg id="fov"></svg>
+        <svg id="heatmap"></svg>
+        <!--<svg id="directional"></svg>-->
+        <svg id="cell-detail"></svg>
     </div>
 
     <script src="https://d3js.org/d3.v7.min.js"></script>

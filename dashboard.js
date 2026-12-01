@@ -13,6 +13,22 @@ var FILES = {
 var state = { model: null, cell: null, field: null };
 var updaters = [];            // each chart registers a function that restyles it
 var models, cellLines, color; // filled in once the data loads
+var focusCell = null;   // the cell clicked in the scatterplot
+
+function sameCell(d, c) {
+    return d.Cell_Line === c.Cell_Line && d.Field === c.Field &&
+        d.Frame === c.Frame && d.Cell_ID === c.Cell_ID;
+}
+function cellOf(d) {
+    return { Cell_Line: d.Cell_Line, Field: d.Field, Frame: d.Frame,
+        Cell_ID: d.Cell_ID, GT_Displacement: d.GT_Displacement };
+}
+function selectCell(c) {
+    if (c && focusCell && sameCell(c, focusCell)) c = null;   // clicking it again deselects
+    if (c === focusCell) return;
+    focusCell = c;
+    render();
+}
 
 function render() {
     updaters.forEach(function (fn) { fn(); });
@@ -66,6 +82,7 @@ function toggleField(c, f) {
 }
 
 function clearSelection() {
+    focusCell = null;
     state.model = null;
     state.cell = null;
     state.field = null;
@@ -77,11 +94,11 @@ function updateSelectionLabel() {
     if (state.model) parts.push("Model: " + state.model);
     if (state.cell) parts.push("Cell line: " + state.cell);
     if (state.field) parts.push("Field: " + state.field);
+    if (focusCell) parts.push("Cell: " + focusCell.Cell_ID + " (frame " + focusCell.Frame + ")");
     d3.select("#selection-label").text(
         parts.length
             ? "Selected \u2192 " + parts.join("  \u00b7  ")
-            : "Nothing selected. Click a bar, a heat map cell, a legend item, or a field of view."
-    );
+            : "Nothing selected. Click a bar, a heat map cell, a legend item, or a scatterplot point.");
 }
 
 // ---------- Helpers ----------
@@ -112,7 +129,7 @@ var HIGHLIGHT = "#f2c142";
 // 1. BAR CHART
 // =====================================================================
 function drawBarChart(summary) {
-    var W = 500, H = 280, m = { top: 55, right: 15, bottom: 40, left: 70 };
+    var W = 900, H = 360, m = { top: 55, right: 25, bottom: 40, left: 70 };
     var svg = makeSvg("#barchart", W, H);
     if (!svg) return;
 
@@ -131,7 +148,7 @@ function drawBarChart(summary) {
     svg.append("text")
         .attr("transform", "rotate(-90)")
         .attr("x", -(m.top + ih / 2)).attr("y", 14)
-        .attr("text-anchor", "middle").attr("font-size", 12)
+        .attr("text-anchor", "middle").attr("font-size", 18)
         .text("Correct Prediction Rate");
 
     var bars = g.selectAll(".bar").data(summary).enter().append("rect")
@@ -165,7 +182,7 @@ function drawBarChart(summary) {
 // 2. HEAT MAP (mean precision per Model x Cell_Line)
 // =====================================================================
 function drawHeatmap(detail) {
-    var W = 500, H = 300, m = { top: 85, right: 15, bottom: 50, left: 105 };
+    var W = 900, H = 380, m = { top: 85, right: 25, bottom: 50, left: 105 };
     var svg = makeSvg("#heatmap", W, H);
     if (!svg) return;
 
@@ -272,7 +289,7 @@ function drawHeatmap(detail) {
 // 3. SCATTERPLOT (color = model, shape = cell line)
 // =====================================================================
 function drawScatter(disp) {
-    var W = 600, H = 580, m = { top: 80, right: 20, bottom: 75, left: 65 };
+    var W = 1200, H = 850, m = { top: 80, right: 30, bottom: 75, left: 65 };
     var svg = makeSvg("#scatter", W, H);
     if (!svg) return;
 
@@ -297,12 +314,12 @@ function drawScatter(disp) {
     addTitle(svg, 10, 56, "Predicted vs Actual Cell Displacement");
     svg.append("text")
         .attr("x", m.left + iw / 2).attr("y", H - 38)
-        .attr("text-anchor", "middle").attr("font-size", 12)
+        .attr("text-anchor", "middle").attr("font-size", 18)
         .text("Ground Truth Displacement (pixels)");
     svg.append("text")
         .attr("transform", "rotate(-90)")
         .attr("x", -(m.top + ih / 2)).attr("y", 16)
-        .attr("text-anchor", "middle").attr("font-size", 12)
+        .attr("text-anchor", "middle").attr("font-size", 18)
         .text("Predicted Displacement (pixels)");
 
     // Shapes: circle, square, plus, X (plus rotated 45 degrees)
@@ -342,8 +359,15 @@ function drawScatter(disp) {
         gr.all.push(i);
     }
     var groups = Array.from(groupMap.values());
-    groups.forEach(function (gr) { gr.main = gr.all; });
+    var drawOrder = ["Trackastra", "LineageMapper", "LAP"];
+    groups.sort(function (a, b) {
+        return drawOrder.indexOf(a.model) - drawOrder.indexOf(b.model);
+    });
+    groups.forEach(function (gr) {
+        gr.main = gr.all;
+    });
     var anySel = false;
+    var focusRows = [];   // indices of the clicked cell's points (one per model)
 
     // ---------- Canvas laid exactly over the plot area ----------
     var host = svg.node().parentNode;
@@ -434,6 +458,25 @@ function drawScatter(disp) {
         }
         pass("dim", "dim");                          // unselected points underneath
         pass("main", anySel ? "hi" : "normal");      // selected points on top
+        // Highlight the clicked cell: one marker per model, joined by a line (they share one x)
+        if (focusRows.length) {
+            var fp = focusRows.map(function (p) { return [nx[p] * ax + tx, (1 - ny[p]) * ay + ty, p]; });
+            ctx.save();
+            ctx.strokeStyle = "#222";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            fp.forEach(function (q, j) { if (j) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); });
+            ctx.stroke();
+            ctx.lineWidth = 2;
+            fp.forEach(function (q) {
+                ctx.beginPath();
+                ctx.arc(q[0], q[1], 6 * S, 0, 2 * Math.PI);
+                ctx.fillStyle = color(disp[q[2]].Model);
+                ctx.fill();
+                ctx.stroke();
+            });
+            ctx.restore();
+        }
     }
 
     // ---------- Zoom & pan ----------
@@ -482,13 +525,13 @@ function drawScatter(disp) {
     svg.append("text")
         .attr("class", "clickable")
         .attr("x", W - 10).attr("y", 56)
-        .attr("text-anchor", "end").attr("font-size", 12)
+        .attr("text-anchor", "end").attr("font-size", 18)
         .attr("fill", "#2a6fb0").style("text-decoration", "underline")
         .text("Reset zoom")
         .on("click", resetZoom);
     svg.append("text")
         .attr("x", W - 10).attr("y", 72)
-        .attr("text-anchor", "end").attr("font-size", 10).attr("fill", "#777")
+        .attr("text-anchor", "end").attr("font-size", 15).attr("fill", "#777")
         .attr("pointer-events", "none")
         .text("Scroll to zoom \u00b7 drag to pan \u00b7 double-click to reset");
 
@@ -509,25 +552,41 @@ function drawScatter(disp) {
             .addAll(d3.range(N));
     }, 0);
 
+    function hitTest(event) {
+        if (!qt) return undefined;
+        var p = d3.pointer(event, canvas);
+        var t = d3.zoomTransform(canvas);
+        var dx = xB.invert(t.invertX(p[0])) / maxDom;
+        var dy = yB.invert(t.invertY(p[1])) / maxDom;
+        var r = 8 / (Math.min(cssW, cssH) * t.k);
+        var hit = qt.find(dx, dy, r);
+        return (hit !== undefined && rowOk(disp[hit])) ? hit : undefined;
+    }
+
     d3.select(canvas)
         .on("mousemove.tip", function (event) {
-            if (!qt || event.buttons) { tip.style("display", "none"); return; }
-            var p = d3.pointer(event, canvas);
-            var t = d3.zoomTransform(canvas);
-            var dx = xB.invert(t.invertX(p[0])) / maxDom;
-            var dy = yB.invert(t.invertY(p[1])) / maxDom;
-            var r = 8 / (Math.min(cssW, cssH) * t.k);
-            var hit = qt.find(dx, dy, r);
-            if (hit === undefined || !rowOk(disp[hit])) { tip.style("display", "none"); return; }
+            if (event.buttons) { tip.style("display", "none"); return; }
+            var hit = hitTest(event);
+            canvas.style.cursor = hit === undefined ? "grab" : "pointer";
+            if (hit === undefined) { tip.style("display", "none"); return; }
             var d = disp[hit];
             tip.style("display", "block")
                 .style("left", (event.pageX + 12) + "px")
                 .style("top", (event.pageY + 12) + "px")
                 .text(d.Model + " / " + d.Cell_Line +
+                    (d.Cell_ID !== null ? "\nCell " + d.Cell_ID + " \u00b7 frame " + d.Frame : "") +
                     "\nGT: " + d.GT_Displacement.toFixed(2) +
-                    "\nPredicted: " + d.Predicted_Displacement.toFixed(2));
+                    "\nPredicted: " + d.Predicted_Displacement.toFixed(2) +
+                    (d.Cell_ID !== null ? "\nClick to compare models" : ""));
         })
-        .on("mouseleave.tip", function () { tip.style("display", "none"); });
+        .on("mouseleave.tip", function () { tip.style("display", "none"); })
+        .on("click.pick", function (event) {
+            var hit = hitTest(event);
+            if (hit === undefined) { selectCell(null); return; }   // click empty space to deselect
+            var d = disp[hit];
+            if (d.Cell_ID === null) return;
+            selectCell(cellOf(d));
+        });
 
     // Legends (clickable): models along the top, cell lines along the bottom
     var modelX = 60;
@@ -563,120 +622,143 @@ function drawScatter(disp) {
     cellItems.append("text").attr("x", 18).attr("font-size", 12).text(function (c) { return c; });
 
     // Linked selection: split each group into "matches" and "dimmed", then redraw
+    // Linked selection: highlight only the exact matching cell observations
     updaters.push(function () {
-        anySel = !!(state.model || state.cell || state.field);
+        anySel = !!(state.model || state.cell || state.field || focusCell);
+
+        focusRows = [];
+
+        if (focusCell) {
+            for (var q = 0; q < N; q++) {
+                if (sameCell(disp[q], focusCell)) {
+                    focusRows.push(q);
+                }
+            }
+        }
+
         groups.forEach(function (gr) {
-            if (!anySel) { gr.main = gr.all; gr.dim = []; return; }
-            if (!modelOk(gr.model) || !cellOk(gr.cell)) { gr.main = []; gr.dim = gr.all; return; }
-            var hit = [], miss = [];
+            var hit = [];
+            var miss = [];
+
             for (var j = 0; j < gr.all.length; j++) {
                 var p = gr.all[j];
-                (rowOk(disp[p]) ? hit : miss).push(p);
+
+                if (focusCell) {
+                    // Keep only points belonging to the exact selected cell
+                    (sameCell(disp[p], focusCell) ? hit : miss).push(p);
+                } else if (!anySel || rowOk(disp[p])) {
+                    hit.push(p);
+                } else {
+                    miss.push(p);
+                }
             }
-            gr.main = hit; gr.dim = miss;
+
+            gr.main = hit;
+            gr.dim = miss;
         });
-        modelItems.attr("opacity", function (mo) { return modelOk(mo) ? 1 : 0.35; });
-        cellItems.attr("opacity", function (c) { return cellOk(c) ? 1 : 0.35; });
+
+        modelItems.attr("opacity", function (mo) {
+            return modelOk(mo) ? 1 : 0.35;
+        });
+
+        cellItems.attr("opacity", function (c) {
+            return cellOk(c) ? 1 : 0.35;
+        });
+
         scheduleDraw();
     });
 }
 
-/*
 // =====================================================================
-// 4. FIELD-OF-VIEW SELECTOR (precision of every field of view, by model)
+// 4. CELL DETAIL: displacement error of the clicked cell, in every model
 // =====================================================================
-function drawFieldSelector(detail) {
-    var W = 1100, H = 320, m = { top: 80, right: 20, bottom: 80, left: 65 };
-    var svg = makeSvg("#fov", W, H);
+function drawCellChart(disp) {
+    var W = 1100, H = 380, m = { top: 75, right: 25, bottom: 40, left: 70 };
+    var svg = makeSvg("#cell-detail", W, H);
     if (!svg) return;
 
     var iw = W - m.left - m.right, ih = H - m.top - m.bottom;
+
+    addTitle(svg, 10, 28, "Displacement Error by Model");
+    var subtitle = svg.append("text").attr("x", 10).attr("y", 50)
+        .attr("font-size", 12).attr("fill", "#555");
+    svg.append("text")
+        .attr("transform", "rotate(-90)")
+        .attr("x", -(m.top + ih / 2)).attr("y", 14)
+        .attr("text-anchor", "middle").attr("font-size", 18)
+        .text("Predicted \u2212 Ground Truth (pixels)");
+
     var g = svg.append("g").attr("transform", `translate(${m.left}, ${m.top})`);
+    var x = d3.scaleBand().domain(models).range([0, iw]).padding(0.4);
 
-    // Unique (cell line, field) pairs, grouped by cell line, fields in numeric order
-    var fields = Array.from(new Set(detail.map(function (d) { return d.Cell_Line + "|" + d.Field; })))
-        .map(function (k) {
-            var p = k.split("|");
-            return { key: k, cell: p[0], field: p.slice(1).join("|") };
-        })
-        .sort(function (a, b) {
-            return d3.ascending(cellLines.indexOf(a.cell), cellLines.indexOf(b.cell)) ||
-                   d3.ascending(fieldNumber(a.field), fieldNumber(b.field));
-        });
-
-    var x = d3.scaleBand()
-        .domain(fields.map(function (f) { return f.key; }))
-        .range([0, iw]).padding(0.15);
-
-    var pExt = d3.extent(detail, function (d) { return d.Precision; });
-    var y = d3.scaleLinear().domain([Math.floor(pExt[0]) - 1, 100]).range([ih, 0]);
-
-    g.append("g").call(d3.axisLeft(y).ticks(5).tickFormat(function (d) { return d + "%"; }));
-    g.append("g").attr("transform", `translate(0, ${ih})`)
-        .call(d3.axisBottom(x).tickSize(0).tickFormat(function (k) { return k.split("|").slice(1).join("|"); }));
-
-    addTitle(svg, 10, 28, "Precision by Field of View (click a field to select it)");
-    var readout = svg.append("text").attr("x", 10).attr("y", 52).attr("font-size", 12).attr("fill", "#555");
-
-    // Cell line group brackets under the field labels
-    cellLines.forEach(function (c) {
-        var ks = fields.filter(function (f) { return f.cell === c; });
-        if (!ks.length) return;
-        var x0 = x(ks[0].key), x1 = x(ks[ks.length - 1].key) + x.bandwidth();
-        g.append("line")
-            .attr("x1", x0).attr("x2", x1).attr("y1", ih + 30).attr("y2", ih + 30)
-            .attr("stroke", "#888");
-        g.append("text")
-            .attr("x", (x0 + x1) / 2).attr("y", ih + 48)
-            .attr("text-anchor", "middle").attr("font-size", 12)
-            .text(c);
-    });
-
-    // Clickable column backgrounds
-    var cols = g.selectAll(".fovcol").data(fields).enter().append("rect")
-        .attr("class", "clickable")
-        .attr("x", function (f) { return x(f.key); }).attr("y", 0)
-        .attr("width", x.bandwidth()).attr("height", ih)
-        .attr("fill", HIGHLIGHT).attr("fill-opacity", 0)
-        .attr("pointer-events", "all")
-        .on("click", function (event, f) { toggleField(f.cell, f.field); });
-
-    // Dots, dodged side by side within each column
-    var n = models.length;
-    var dots = g.selectAll(".fovdot").data(detail).enter().append("circle")
-        .attr("class", "clickable")
-        .attr("cx", function (d) {
-            var off = (models.indexOf(d.Model) - (n - 1) / 2) * 12;
-            return x(d.Cell_Line + "|" + d.Field) + x.bandwidth() / 2 + off;
-        })
-        .attr("cy", function (d) { return y(d.Precision); })
-        .attr("r", 5)
-        .attr("fill", function (d) { return color(d.Model); })
-        .attr("stroke", "white")
-        .on("click", function (event, d) { toggleField(d.Cell_Line, d.Field); });
-
-    dots.append("title").text(function (d) {
-        return d.Model + " / " + d.Cell_Line + " / " + d.Field + ": " + d.Precision.toFixed(2) + "%";
-    });
+    function fmt(v) {
+        if (Math.abs(v) < 0.005) v = 0;   // hide floating-point noise
+        return (v > 0 ? "+" : "") + v.toFixed(2);
+    }
 
     updaters.push(function () {
-        cols.attr("fill-opacity", function (f) {
-            return state.cell === f.cell && state.field === f.field ? 0.3 : 0;
-        });
-        dots.attr("opacity", function (d) { return rowOk(d) ? 1 : 0.15; });
+        g.selectAll("*").remove();
 
-        if (state.field) {
-            var rows = detail.filter(function (d) {
-                return d.Cell_Line === state.cell && d.Field === state.field;
-            }).sort(function (a, b) { return d3.ascending(a.Model, b.Model); });
-            readout.text(state.cell + " \u00b7 " + state.field + ":   " +
-                rows.map(function (r) { return r.Model + " " + r.Precision.toFixed(2) + "%"; }).join("     |     "));
-        } else {
-            readout.text("Showing all fields of view. Select one to filter the other charts.");
+        if (!focusCell) {
+            subtitle.text("Click a point in the scatterplot to compare that cell across models.");
+            g.append("text").attr("x", iw / 2).attr("y", ih / 2)
+                .attr("text-anchor", "middle").attr("font-size", 13).attr("fill", "#999")
+                .text("No cell selected");
+            return;
         }
+
+        subtitle.text([focusCell.Cell_Line, focusCell.Field,
+            "frame " + focusCell.Frame, "cell " + focusCell.Cell_ID,
+            "ground truth " + focusCell.GT_Displacement.toFixed(2) + " px"]
+            .filter(function (s) { return s !== null && s !== "frame null"; }).join(" \u00b7 "));
+
+        var rows = disp.filter(function (d) { return sameCell(d, focusCell); });
+        var byModel = d3.group(rows, function (d) { return d.Model; });
+        var maxRows = d3.max(Array.from(byModel.values()), function (a) { return a.length; }) || 1;
+        var inner = d3.scaleBand().domain(d3.range(maxRows)).range([0, x.bandwidth()]).padding(0.1);
+
+        var vals = rows.map(function (d) { return d.Predicted_Displacement - d.GT_Displacement; });
+        var lo = Math.min(0, d3.min(vals)), hi = Math.max(0, d3.max(vals));
+        if (lo === hi) { lo = -1; hi = 1; }
+        var span = hi - lo;
+        var y = d3.scaleLinear()
+            .domain([lo < 0 ? lo - 0.18 * span : lo, hi > 0 ? hi + 0.18 * span : hi])
+            .nice().range([ih, 0]);
+
+        g.append("g").call(d3.axisLeft(y).ticks(5));
+        g.append("g").attr("transform", `translate(0, ${ih})`).call(d3.axisBottom(x).tickSize(0));
+        g.append("line")                                   // zero line = perfect prediction
+            .attr("x1", 0).attr("x2", iw).attr("y1", y(0)).attr("y2", y(0))
+            .attr("stroke", "#555");
+
+        models.forEach(function (mo) {
+            var list = byModel.get(mo) || [];
+            if (!list.length) {
+                g.append("text").attr("x", x(mo) + x.bandwidth() / 2).attr("y", y(0) - 8)
+                    .attr("text-anchor", "middle").attr("font-size", 11).attr("fill", "#999")
+                    .text("no prediction");
+                return;
+            }
+            list.forEach(function (d, j) {
+                var v = d.Predicted_Displacement - d.GT_Displacement;
+                var bx = x(mo) + inner(j), bw = inner.bandwidth();
+                var h = Math.abs(y(v) - y(0)), top = v >= 0 ? y(v) : y(0);
+                if (h < 2) { h = 2; top = y(0) - 1; }       // keep zero-error bars visible
+
+                g.append("rect")
+                    .attr("x", bx).attr("y", top).attr("width", bw).attr("height", h)
+                    .attr("fill", color(mo))
+                    .append("title").text(mo + ": predicted " + d.Predicted_Displacement.toFixed(2) +
+                    " px vs ground truth " + d.GT_Displacement.toFixed(2) + " px (" + fmt(v) + ")");
+
+                g.append("text")
+                    .attr("x", bx + bw / 2).attr("y", v >= 0 ? top - 6 : top + h + 13)
+                    .attr("text-anchor", "middle").attr("font-size", 12)
+                    .attr("pointer-events", "none").text(fmt(v));
+            });
+        });
     });
 }
-*/
 
 // =====================================================================
 // LOAD DATA AND BUILD THE DASHBOARD
@@ -698,6 +780,8 @@ Promise.all([
             Model: (d.Model || "").trim(),
             Cell_Line: (d.Cell_Line || "").trim(),
             Field: d.Field === undefined ? null : d.Field.trim(),
+            Frame: d.Frame === undefined ? null : +d.Frame,
+            Cell_ID: d.Cell_ID === undefined ? null : d.Cell_ID.trim(),
             GT_Displacement: +d.GT_Displacement,
             Predicted_Displacement: +d.Predicted_Displacement
         };
@@ -733,7 +817,7 @@ Promise.all([
     drawBarChart(summary);
     drawHeatmap(detail);
     drawScatter(disp);
-    drawFieldSelector(detail);
+    drawCellChart(disp);
 
     d3.select("#clear-selection").on("click", clearSelection);
     d3.select(window).on("keydown.dashboard", function (event) {

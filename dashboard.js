@@ -282,15 +282,17 @@ function drawScatter(disp) {
     var hasField = disp.some(function (d) { return d.Field !== null; });
     if (!hasField) {
         console.warn("displacement_comparison.csv has no Field column, so the field-of-view " +
-                     "selection only filters the scatterplot by cell line.");
+            "selection only filters the scatterplot by cell line.");
     }
 
     var maxVal = d3.max(disp, function (d) { return Math.max(d.GT_Displacement, d.Predicted_Displacement); });
     var x = d3.scaleLinear().domain([0, maxVal]).nice().range([0, iw]);
     var y = d3.scaleLinear().domain(x.domain()).range([ih, 0]);
+    var maxDom = x.domain()[1];
 
-    g.append("g").attr("transform", `translate(0, ${ih})`).call(d3.axisBottom(x));
-    g.append("g").call(d3.axisLeft(y));
+    // Axes stay in SVG; they are redrawn on every zoom
+    var gX = g.append("g").attr("transform", `translate(0, ${ih})`).call(d3.axisBottom(x));
+    var gY = g.append("g").call(d3.axisLeft(y));
 
     addTitle(svg, 10, 56, "Predicted vs Actual Cell Displacement");
     svg.append("text")
@@ -303,12 +305,6 @@ function drawScatter(disp) {
         .attr("text-anchor", "middle").attr("font-size", 12)
         .text("Predicted Displacement (pixels)");
 
-    // y = x reference line
-    g.append("line")
-        .attr("x1", x(x.domain()[0])).attr("y1", y(y.domain()[0]))
-        .attr("x2", x(x.domain()[1])).attr("y2", y(y.domain()[1]))
-        .attr("stroke", "#999").attr("stroke-dasharray", "5,4");
-
     // Shapes: circle, square, plus, X (plus rotated 45 degrees)
     var shapeTypes = {
         "HEK293T": { symbol: d3.symbolCircle, rotate: 0 },
@@ -318,27 +314,220 @@ function drawScatter(disp) {
     };
     var fallback = [d3.symbolTriangle, d3.symbolDiamond, d3.symbolStar, d3.symbolWye];
     function shapeFor(c) {
-        return shapeTypes[c] || { symbol: fallback[cellLines.indexOf(c) % fallback.length], rotate: 0 };
+        return shapeTypes[c] || { symbol: fallback[Math.max(0, cellLines.indexOf(c)) % fallback.length], rotate: 0 };
     }
     var SYMBOL_SIZE = 55;
     var pathFor = {};
     cellLines.forEach(function (c) {
         pathFor[c] = d3.symbol().type(shapeFor(c).symbol).size(SYMBOL_SIZE)();
     });
+    function pathOf(c) {
+        return pathFor[c] || d3.symbol().type(shapeFor(c).symbol).size(SYMBOL_SIZE)();
+    }
 
-    // Points
-    var pts = g.selectAll(".point").data(disp).enter().append("path")
-        .attr("class", "point")
-        .attr("d", function (d) { return pathFor[d.Cell_Line] || pathFor[cellLines[0]]; })
-        .attr("transform", function (d) {
-            return `translate(${x(d.GT_Displacement)}, ${y(d.Predicted_Displacement)}) rotate(${shapeFor(d.Cell_Line).rotate})`;
+    // ---------- Point data: normalized coordinates + one group per (model, cell line) ----------
+    var N = disp.length;
+    var nx = new Float32Array(N), ny = new Float32Array(N);
+    var groupMap = new Map();
+    for (var i = 0; i < N; i++) {
+        var d = disp[i];
+        nx[i] = d.GT_Displacement / maxDom;
+        ny[i] = d.Predicted_Displacement / maxDom;
+        var key = d.Model + "|" + d.Cell_Line;
+        var gr = groupMap.get(key);
+        if (!gr) {
+            gr = { model: d.Model, cell: d.Cell_Line, all: [], main: null, dim: [], sprites: null };
+            groupMap.set(key, gr);
+        }
+        gr.all.push(i);
+    }
+    var groups = Array.from(groupMap.values());
+    groups.forEach(function (gr) { gr.main = gr.all; });
+    var anySel = false;
+
+    // ---------- Canvas laid exactly over the plot area ----------
+    var host = svg.node().parentNode;
+    if (getComputedStyle(host).position === "static") host.style.position = "relative";
+    d3.select(host).selectAll("canvas.scatter-canvas").remove();
+    var canvas = document.createElement("canvas");
+    canvas.className = "scatter-canvas";
+    canvas.style.position = "absolute";
+    canvas.style.cursor = "grab";
+    host.appendChild(canvas);
+    var ctx = canvas.getContext("2d");
+    var dpr = window.devicePixelRatio || 1;
+
+    var cssW = iw, cssH = ih, S = 1, BOX = 16;   // S = on-screen scale of the SVG
+    var xB = d3.scaleLinear().domain(x.domain()).range([0, cssW]);   // unzoomed scales in CSS pixels
+    var yB = d3.scaleLinear().domain(x.domain()).range([cssH, 0]);
+
+    // Pre-rendered point images: drawing a small image is much faster than drawing a path
+    function makeSprite(path, rotate, fill, alpha) {
+        var px = Math.max(2, Math.ceil(BOX * S * dpr));
+        var c = document.createElement("canvas");
+        c.width = c.height = px;
+        var sc = c.getContext("2d");
+        sc.scale(px / BOX, px / BOX);
+        sc.translate(BOX / 2, BOX / 2);
+        sc.rotate(rotate * Math.PI / 180);
+        sc.globalAlpha = alpha;
+        sc.fillStyle = fill;
+        sc.fill(new Path2D(path));
+        return c;
+    }
+    function buildSprites() {
+        groups.forEach(function (gr) {
+            var path = pathOf(gr.cell), rot = shapeFor(gr.cell).rotate, col = color(gr.model);
+            gr.sprites = {
+                normal: makeSprite(path, rot, col, 0.7),
+                hi: makeSprite(path, rot, col, 0.9),
+                dim: makeSprite(path, rot, "#bdbdbd", 0.15)
+            };
+        });
+    }
+
+    // ---------- Drawing ----------
+    var drawQueued = false;
+    function scheduleDraw() {
+        if (drawQueued) return;
+        drawQueued = true;
+        requestAnimationFrame(draw);
+    }
+
+    function draw() {
+        drawQueued = false;
+        if (!groups[0].sprites) return;
+        var t = d3.zoomTransform(canvas), k = t.k, tx = t.x, ty = t.y;
+        var zx = t.rescaleX(xB), zy = t.rescaleY(yB);
+
+        gX.call(d3.axisBottom(zx.copy().range([0, iw])));
+        gY.call(d3.axisLeft(zy.copy().range([ih, 0])));
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, cssW, cssH);
+
+        // y = x reference line
+        ctx.strokeStyle = "#999";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([5 * S, 4 * S]);
+        ctx.beginPath();
+        ctx.moveTo(zx(0), zy(0));
+        ctx.lineTo(zx(maxDom), zy(maxDom));
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        var box = BOX * S, half = box / 2;
+        var ax = cssW * k, ay = cssH * k;
+
+        function pass(listName, spriteName) {
+            for (var gi = 0; gi < groups.length; gi++) {
+                var grp = groups[gi], idx = grp[listName], sp = grp.sprites[spriteName];
+                for (var j = 0; j < idx.length; j++) {
+                    var p = idx[j];
+                    var px = nx[p] * ax + tx;
+                    if (px < -half || px > cssW + half) continue;   // skip off-screen points
+                    var py = (1 - ny[p]) * ay + ty;
+                    if (py < -half || py > cssH + half) continue;
+                    ctx.drawImage(sp, px - half, py - half, box, box);
+                }
+            }
+        }
+        pass("dim", "dim");                          // unselected points underneath
+        pass("main", anySel ? "hi" : "normal");      // selected points on top
+    }
+
+    // ---------- Zoom & pan ----------
+    var tip = null;
+    var zoom = d3.zoom()
+        .scaleExtent([1, 200])
+        .on("zoom", function () {
+            if (tip) tip.style("display", "none");
+            scheduleDraw();
         });
 
-    pts.append("title").text(function (d) {
-        return d.Model + " / " + d.Cell_Line +
-            "\nGT: " + d.GT_Displacement.toFixed(2) +
-            "\nPredicted: " + d.Predicted_Displacement.toFixed(2);
-    });
+    function resetZoom() {
+        d3.select(canvas).transition().duration(400).call(zoom.transform, d3.zoomIdentity);
+    }
+    d3.select(canvas).call(zoom).on("dblclick.zoom", null).on("dblclick", resetZoom);
+
+    // Match the canvas to wherever the SVG is currently drawn on screen
+    function layout() {
+        var sr = svg.node().getBoundingClientRect(), hr = host.getBoundingClientRect();
+        var ns = Math.min(sr.width / W, sr.height / H);
+        if (!(ns > 0)) return;
+        var offX = (sr.width - W * ns) / 2, offY = (sr.height - H * ns) / 2;
+        canvas.style.left = (sr.left - hr.left - host.clientLeft + offX + m.left * ns) + "px";
+        canvas.style.top = (sr.top - hr.top - host.clientTop + offY + m.top * ns) + "px";
+
+        var ratio = ns / S;
+        S = ns; cssW = iw * ns; cssH = ih * ns;
+        canvas.style.width = cssW + "px";
+        canvas.style.height = cssH + "px";
+        canvas.width = Math.round(cssW * dpr);
+        canvas.height = Math.round(cssH * dpr);
+
+        xB.range([0, cssW]);
+        yB.range([cssH, 0]);
+        zoom.extent([[0, 0], [cssW, cssH]]).translateExtent([[0, 0], [cssW, cssH]]);
+        buildSprites();
+
+        var t = d3.zoomTransform(canvas);   // keep the current zoom through a resize
+        d3.select(canvas).call(zoom.transform,
+            d3.zoomIdentity.translate(t.x * ratio, t.y * ratio).scale(t.k));
+    }
+    layout();
+    if (window.ResizeObserver) new ResizeObserver(layout).observe(svg.node());
+    else window.addEventListener("resize", layout);
+
+    svg.append("text")
+        .attr("class", "clickable")
+        .attr("x", W - 10).attr("y", 56)
+        .attr("text-anchor", "end").attr("font-size", 12)
+        .attr("fill", "#2a6fb0").style("text-decoration", "underline")
+        .text("Reset zoom")
+        .on("click", resetZoom);
+    svg.append("text")
+        .attr("x", W - 10).attr("y", 72)
+        .attr("text-anchor", "end").attr("font-size", 10).attr("fill", "#777")
+        .attr("pointer-events", "none")
+        .text("Scroll to zoom \u00b7 drag to pan \u00b7 double-click to reset");
+
+    // ---------- Hover tooltip (quadtree lookup instead of per-point <title>) ----------
+    d3.selectAll(".scatter-tip").remove();
+    tip = d3.select("body").append("div").attr("class", "scatter-tip")
+        .style("position", "absolute").style("display", "none")
+        .style("pointer-events", "none")
+        .style("background", "white").style("border", "1px solid #999")
+        .style("padding", "4px 8px").style("font-size", "12px")
+        .style("white-space", "pre");
+
+    var qt = null;
+    setTimeout(function () {   // built after first paint so it doesn't delay the page
+        qt = d3.quadtree()
+            .x(function (p) { return nx[p]; })
+            .y(function (p) { return ny[p]; })
+            .addAll(d3.range(N));
+    }, 0);
+
+    d3.select(canvas)
+        .on("mousemove.tip", function (event) {
+            if (!qt || event.buttons) { tip.style("display", "none"); return; }
+            var p = d3.pointer(event, canvas);
+            var t = d3.zoomTransform(canvas);
+            var dx = xB.invert(t.invertX(p[0])) / maxDom;
+            var dy = yB.invert(t.invertY(p[1])) / maxDom;
+            var r = 8 / (Math.min(cssW, cssH) * t.k);
+            var hit = qt.find(dx, dy, r);
+            if (hit === undefined || !rowOk(disp[hit])) { tip.style("display", "none"); return; }
+            var d = disp[hit];
+            tip.style("display", "block")
+                .style("left", (event.pageX + 12) + "px")
+                .style("top", (event.pageY + 12) + "px")
+                .text(d.Model + " / " + d.Cell_Line +
+                    "\nGT: " + d.GT_Displacement.toFixed(2) +
+                    "\nPredicted: " + d.Predicted_Displacement.toFixed(2));
+        })
+        .on("mouseleave.tip", function () { tip.style("display", "none"); });
 
     // Legends (clickable): models along the top, cell lines along the bottom
     var modelX = 60;
@@ -373,16 +562,26 @@ function drawScatter(disp) {
         .attr("fill", "#444");
     cellItems.append("text").attr("x", 18).attr("font-size", 12).text(function (c) { return c; });
 
+    // Linked selection: split each group into "matches" and "dimmed", then redraw
     updaters.push(function () {
-        var any = state.model || state.cell || state.field;
-        pts.attr("fill", function (d) { return !any || rowOk(d) ? color(d.Model) : "#bdbdbd"; })
-           .attr("fill-opacity", function (d) { return !any ? 0.7 : (rowOk(d) ? 0.9 : 0.15); });
-        if (any) pts.filter(rowOk).raise();   // draw selected points on top
+        anySel = !!(state.model || state.cell || state.field);
+        groups.forEach(function (gr) {
+            if (!anySel) { gr.main = gr.all; gr.dim = []; return; }
+            if (!modelOk(gr.model) || !cellOk(gr.cell)) { gr.main = []; gr.dim = gr.all; return; }
+            var hit = [], miss = [];
+            for (var j = 0; j < gr.all.length; j++) {
+                var p = gr.all[j];
+                (rowOk(disp[p]) ? hit : miss).push(p);
+            }
+            gr.main = hit; gr.dim = miss;
+        });
         modelItems.attr("opacity", function (mo) { return modelOk(mo) ? 1 : 0.35; });
         cellItems.attr("opacity", function (c) { return cellOk(c) ? 1 : 0.35; });
+        scheduleDraw();
     });
 }
 
+/*
 // =====================================================================
 // 4. FIELD-OF-VIEW SELECTOR (precision of every field of view, by model)
 // =====================================================================
@@ -477,6 +676,7 @@ function drawFieldSelector(detail) {
         }
     });
 }
+*/
 
 // =====================================================================
 // LOAD DATA AND BUILD THE DASHBOARD

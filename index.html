@@ -80,7 +80,7 @@
         }
 
         #directional {
-            grid-area: directional;
+            grid-area: chart5;
         }
 
         svg {
@@ -100,6 +100,8 @@
 
             .grid {
                 grid-template-columns: 1fr;
+                grid-template-rows: repeat(5, 320px);
+                grid-template-areas: "bar" "scatter" "heatmap" "chart4" "chart5";
             }
         }
     </style>
@@ -116,7 +118,7 @@
         <svg id="barchart"></svg>
         <svg id="scatter"></svg>
         <svg id="heatmap"></svg>
-        <!--<svg id="directional"></svg>-->
+        <svg id="directional"></svg>
         <svg id="cell-detail"></svg>
     </div>
 

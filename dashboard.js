@@ -760,6 +760,55 @@ function drawCellChart(disp) {
     });
 }
 
+// Displacement vectors use ground-truth positions for the source and target IDs.
+function drawDirectional(disp) {
+    var svg = makeSvg("#directional", 700, 380);
+    addTitle(svg, 10, 28, "Direction of Displacement");
+    var note = svg.append("text").attr("x", 10).attr("y", 50).attr("font-size", 12).attr("fill", "#555");
+    var plot = svg.append("g");
+    var cache = new Map(), request = 0, lastKey = null;
+    updaters.push(function () {
+        var key = focusCell && [focusCell.Cell_Line, focusCell.Field, focusCell.Frame, focusCell.Cell_ID].join("|");
+        if (key === lastKey) return;
+        lastKey = key;
+        var token = ++request;
+        plot.selectAll("*").remove();
+        if (!focusCell) { note.text("Click a scatterplot point to see displacement directions."); return; }
+        var selected = focusCell;
+        note.text("Loading positions for " + selected.Cell_Line + " · " + selected.Field + " · cell " + selected.Cell_ID);
+        var path = "CPSC4030_6030_data/GT/" + encodeURIComponent(selected.Cell_Line) + "/GT_" + encodeURIComponent(selected.Field) + ".csv";
+        if (!cache.has(path)) cache.set(path, d3.csv(path));
+        cache.get(path).then(function (positions) {
+            if (token !== request) return;
+            var source = positions.find(function (p) { return p.cell_id === selected.Cell_ID && +p.frame_t === selected.Frame; });
+            if (!source) { note.text("Source position unavailable for this cell."); return; }
+            var sx = +source.position_x_t, sy = +source.position_y_t;
+            var vectors = [];
+            function add(label, id, stroke) {
+                var target = positions.find(function (p) { return p.cell_id === id && +p.frame_t === selected.Frame + 1; });
+                if (target && Number.isFinite(+target.position_x_t) && Number.isFinite(+target.position_y_t))
+                    vectors.push({label: label, dx: +target.position_x_t - sx, dy: +target.position_y_t - sy, color: stroke});
+            }
+            var rows = disp.filter(function (d) { return sameCell(d, selected); });
+            if (rows.length) add("Ground truth", rows[0].GT_Target, "#222");
+            rows.forEach(function (d) { add(d.Model, d.Pred_Target, color(d.Model)); });
+            if (!vectors.length) { note.text("Target positions unavailable for this cell."); return; }
+            note.text(selected.Cell_Line + " · " + selected.Field + " · frame " + selected.Frame + " · cell " + selected.Cell_ID + " (image coordinates; y increases downward)");
+            var max = d3.max(vectors, function (v) { return Math.max(Math.abs(v.dx), Math.abs(v.dy)); }) || 1;
+            var scale = 125 / max, cx = 220, cy = 210;
+            plot.append("line").attr("x1", cx-135).attr("x2", cx+135).attr("y1", cy).attr("y2", cy).attr("stroke", "#ddd");
+            plot.append("line").attr("x1", cx).attr("x2", cx).attr("y1", cy-135).attr("y2", cy+135).attr("stroke", "#ddd");
+            vectors.forEach(function (v, i) {
+                var x = cx + v.dx * scale, y = cy + v.dy * scale;
+                plot.append("line").attr("x1", cx).attr("y1", cy).attr("x2", x).attr("y2", y).attr("stroke", v.color).attr("stroke-width", 2 + i).attr("opacity", 0.7);
+                plot.append("circle").attr("cx", x).attr("cy", y).attr("r", 4).attr("fill", v.color);
+                plot.append("text").attr("x", 400).attr("y", 100 + i * 25).attr("font-size", 14).attr("fill", v.color).text(v.label + ": Δx " + v.dx.toFixed(1) + ", Δy " + v.dy.toFixed(1) + " px");
+            });
+            plot.append("circle").attr("cx", cx).attr("cy", cy).attr("r", 4).attr("fill", "#222");
+        }).catch(function () { if (token === request) note.text("Could not load cell positions for this field."); });
+    });
+}
+
 // =====================================================================
 // LOAD DATA AND BUILD THE DASHBOARD
 // =====================================================================
@@ -782,6 +831,8 @@ Promise.all([
             Field: d.Field === undefined ? null : d.Field.trim(),
             Frame: d.Frame === undefined ? null : +d.Frame,
             Cell_ID: d.Cell_ID === undefined ? null : d.Cell_ID.trim(),
+            GT_Target: (d.GT_Target || "").trim(),
+            Pred_Target: (d.Pred_Target || "").trim(),
             GT_Displacement: +d.GT_Displacement,
             Predicted_Displacement: +d.Predicted_Displacement
         };
@@ -818,6 +869,7 @@ Promise.all([
     drawHeatmap(detail);
     drawScatter(disp);
     drawCellChart(disp);
+    drawDirectional(disp);
 
     d3.select("#clear-selection").on("click", clearSelection);
     d3.select(window).on("keydown.dashboard", function (event) {

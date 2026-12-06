@@ -51,13 +51,13 @@
 
         .grid {
             display: grid;
-            grid-template-columns: 1fr 1.2fr;
-            grid-template-rows: 1fr 1fr 0.8fr;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 1fr 1fr 0.9fr;
             grid-template-areas:
         "bar scatter"
         "heatmap scatter"
         "chart4 chart5";
-            gap: 12px;
+            gap: 8px;
             flex: 1;
             min-height: 0;
             min-width: 0;
@@ -71,8 +71,10 @@
             grid-area: heatmap;
         }
 
-        #scatter {
-            grid-area: scatter;
+        #scatter{
+                grid-area: scatter;
+                margin-left: -90px;
+                width: calc(100% + 90px);
         }
 
         #cell-detail {

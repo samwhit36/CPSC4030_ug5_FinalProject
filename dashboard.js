@@ -673,7 +673,7 @@ function drawScatter(disp) {
 // 4. CELL DETAIL: displacement error of the clicked cell, in every model
 // =====================================================================
 function drawCellChart(disp) {
-    var W = 1100, H = 380, m = { top: 75, right: 25, bottom: 40, left: 70 };
+    var W = 1200, H = 380, m = { top: 75, right: 25, bottom: 40, left: 70 };
     var svg = makeSvg("#cell-detail", W, H);
     if (!svg) return;
 
@@ -762,7 +762,7 @@ function drawCellChart(disp) {
 
 // Displacement vectors use ground-truth positions for the source and target IDs.
 function drawDirectional(disp) {
-    var svg = makeSvg("#directional", 700, 380);
+    var svg = makeSvg("#directional", 1200, 380);
     addTitle(svg, 10, 28, "Direction of Displacement");
     var note = svg.append("text").attr("x", 10).attr("y", 50).attr("font-size", 12).attr("fill", "#555");
     var plot = svg.append("g");
@@ -795,16 +795,17 @@ function drawDirectional(disp) {
             if (!vectors.length) { note.text("Target positions unavailable for this cell."); return; }
             note.text(selected.Cell_Line + " · " + selected.Field + " · frame " + selected.Frame + " · cell " + selected.Cell_ID + " (image coordinates; y increases downward)");
             var max = d3.max(vectors, function (v) { return Math.max(Math.abs(v.dx), Math.abs(v.dy)); }) || 1;
-            var scale = 125 / max, cx = 220, cy = 210;
-            plot.append("line").attr("x1", cx-135).attr("x2", cx+135).attr("y1", cy).attr("y2", cy).attr("stroke", "#ddd");
-            plot.append("line").attr("x1", cx).attr("x2", cx).attr("y1", cy-135).attr("y2", cy+135).attr("stroke", "#ddd");
+            var graph = plot.append("g").attr("transform", "translate(200, 0)");
+            var scale = 210 / max, cx = 330, cy = 215;
+            graph.append("line").attr("x1", cx-225).attr("x2", cx+225).attr("y1", cy).attr("y2", cy).attr("stroke", "#ddd");
+            graph.append("line").attr("x1", cx).attr("x2", cx).attr("y1", cy-175).attr("y2", cy+175).attr("stroke", "#ddd");
             vectors.forEach(function (v, i) {
                 var x = cx + v.dx * scale, y = cy + v.dy * scale;
-                plot.append("line").attr("x1", cx).attr("y1", cy).attr("x2", x).attr("y2", y).attr("stroke", v.color).attr("stroke-width", 2 + i).attr("opacity", 0.7);
-                plot.append("circle").attr("cx", x).attr("cy", y).attr("r", 4).attr("fill", v.color);
-                plot.append("text").attr("x", 400).attr("y", 100 + i * 25).attr("font-size", 14).attr("fill", v.color).text(v.label + ": Δx " + v.dx.toFixed(1) + ", Δy " + v.dy.toFixed(1) + " px");
+                graph.append("line").attr("x1", cx).attr("y1", cy).attr("x2", x).attr("y2", y).attr("stroke", v.color).attr("stroke-width", 2 + i).attr("opacity", 0.7);
+                graph.append("circle").attr("cx", x).attr("cy", y).attr("r", 4).attr("fill", v.color);
+                plot.append("text").attr("x", 775).attr("y", 110 + i * 30).attr("font-size", 12).attr("fill", v.color).text(v.label + ": Δx " + v.dx.toFixed(1) + ", Δy " + v.dy.toFixed(1) + " px");
             });
-            plot.append("circle").attr("cx", cx).attr("cy", cy).attr("r", 4).attr("fill", "#222");
+            graph.append("circle").attr("cx", cx).attr("cy", cy).attr("r", 4).attr("fill", "#222");
         }).catch(function () { if (token === request) note.text("Could not load cell positions for this field."); });
     });
 }

@@ -36,7 +36,7 @@ The source data and dashboard inputs are in the repository:
 ## Using the dashboard
 
 - Click a model bar, a heat-map row or cell, or a scatterplot legend item to select a model or cell line. Linked views highlight matching data.
-- Hover over marks for available details. In the scatterplot, scroll to zoom, drag to pan, and use **Reset zoom** or double-click to reset the view.
+- Hover over marks for available details. In the scatterplot, scroll or pinch to zoom, drag to pan, and use **Reset zoom** or double-click to reset the view.
 - Click a scatterplot point to inspect that cell observation in the displacement error and direction views. Click the selected point again to deselect it.
 - Use **Clear selection** or press **Esc** to clear selections.
 
@@ -98,33 +98,33 @@ Record project-related AI interactions here. Include the tool and model when kno
 
 ### Entry 5
 
-**Tool and model:**
+**Tool and model:** Claude Sonnet 5.5 Medium
 
-**Prompt:**
+**Prompt:** I have this scatterplot in D3.js and I want to add a zoom interaction to allow the points to be viewed better. (The prompt also contained the code for the scatterplot)
 
-**Response:**
+**Response:** The best way to implement a zoom is to make a clipped plot area (so zoomed points don't spill over the axes), keep references to the axes, and replace the points block and add the zoom behavior.
 
-**How the output was used or modified:**
+**How the output was used or modified:** The given output initially only allowed for zooming in. I edited the output to allow for zooming out as well for better use.
 
 ### Entry 6
 
-**Tool and model:**
+**Tool and model:** Claude Sonnet 5.5 Medium
 
-**Prompt:**
+**Prompt:** The zoom function works now, but it is very slow and laggy, how can I fix that?
 
-**Response:**
+**Response:** The fix is to draw the points on a canvas and keep the axes, titles and legends in SVG. Canvas handles this many points fine, especially because zooming in skips every off-screen point.
 
-**How the output was used or modified:**
+**How the output was used or modified:** I edited and used the output to change the scatterplot to a canvas to make the entire website load quicker and make the functionality of the zoom smoother. Since the csv file being used for the scatterplot was so large, and the initial way it was created reloaded the entire dataset everytime it was interacted with, it was extremely slow. This new solution made it faster.
 
 ### Entry 7
 
-**Tool and model:**
+**Tool and model:** Claude Sonnet 5.5 Medium
 
-**Prompt:**
+**Prompt:** I want to make a new plot that connects to the scatterplot. When an individual point is clicked in the scatterplot, the 4th chart shows that cells displacement difference across all three models.
 
-**Response:**
+**Response:** A scatter point is one row, but you can identify the same cell across models by Cell_Line + Field + Frame + Cell_ID. The ground-truth displacement is identical across models for the same cell, and about 91k cells have a row in all three models. That means: Clicking a point selects that cell at that frame. The scatterplot marks the cell's point from each model, and they line up vertically because they share the same ground truth. The new chart shows one bar per model for predicted − ground truth (signed, so you can see over- vs. under-estimates). If a model has no row for that cell, the chart says "no prediction". If a model has the cell more than once (about 2,500 rows do), it shows extra bars side by side.
 
-**How the output was used or modified:**
+**How the output was used or modified:** I edited the colors, spacing, and sizing of the output to make it match the rest of our dashboard. I had to work with both index.html and dashboard.js to make each visualization fit on the same page without scrolling.
 
 ### Entry 8
 

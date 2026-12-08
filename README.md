@@ -186,23 +186,25 @@ In your image, the circle and square look like hollow outlines, while the plus a
 
 ### Entry 8
 
-**Tool and model:**
+**Tool and model:** ChatGPT Codex (through ChatGPT Edu)
 
-**Prompt:**
+**Prompt:** Formulate a README template in accordance to the attached documents. Create a section for the AI prompts and responses, but do not fill it in. The template should include an outline that includes a short description of each visualization and how they help the overall goal be achieved.
 
-**Response:**
+**Response:** I have created a README template according to the attached documents. Included is a section for AI prompts and responses, as stated in one of the documents.
 
-**How the output was used or modified:**
+**How the output was used or modified:** The output was modified by filling in the README where necessary, and all information within the README that was formulated by AI was checked over for accuracy and relevance.
 
 ### Entry 9
 
-**Tool and model:**
+**Tool and model:** ChatGPT Codex (through ChatGPT Edu)
 
-**Prompt:**
+**Prompt:** I would like to add a fifth visualization in D3. Using the CSV files, I would like to add a "direction of displacement" visualization for a cell when it is clicked on the scatterplot.
 
-**Response:**
+**Response:** Added a fifth D3 visualization that updates when you click a scatterplot point. It shows ground-truth and model displacement vectors from the selected cell, along with their horizontal and vertical displacement in pixels.
 
-**How the output was used or modified:**
+The visualization loads positions from the corresponding ground-truth CSV and displays a message if positions are unavailable. I also updated the layout for narrow screens.
+
+**How the output was used or modified:** The output was the fifth visualization that occurs in the bottom right of our project's screen. After running the project locally, we realized that the spacing needed changed, as the scatterplot was too large to the point where you couldn't really gain any information from the fifth graph. From this, the output was modified to make the scatterplot slightly smaller to increase the size of the displacement vector visual.
 
 ### Entry 10
 

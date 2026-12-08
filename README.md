@@ -205,13 +205,3 @@ In your image, the circle and square look like hollow outlines, while the plus a
 The visualization loads positions from the corresponding ground-truth CSV and displays a message if positions are unavailable. I also updated the layout for narrow screens.
 
 **How the output was used or modified:** The output was the fifth visualization that occurs in the bottom right of our project's screen. After running the project locally, we realized that the spacing needed changed, as the scatterplot was too large to the point where you couldn't really gain any information from the fifth graph. From this, the output was modified to make the scatterplot slightly smaller to increase the size of the displacement vector visual.
-
-### Entry 10
-
-**Tool and model:**
-
-**Prompt:**
-
-**Response:**
-
-**How the output was used or modified:**

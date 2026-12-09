@@ -2,7 +2,7 @@
 
 **CPSC 4030 final project — Use Case 2: Choose a Model for a New Experiment**
 
-[Interactive Dashboard](https://samwhit36.github.io/CPSC4030_ug5_FinalProject/) | [Project Repository](https://github.com/samwhit36/CPSC4030_ug5_FinalProject) | [Demo Video](linkhere)
+[Interactive Dashboard](https://samwhit36.github.io/CPSC4030_ug5_FinalProject/) | [Project Repository](https://github.com/samwhit36/CPSC4030_ug5_FinalProject) | [Demo Video](https://vimeo.com/1254063200?share=copy&fl=sv&fe=ci)
 
 ## Project overview
 

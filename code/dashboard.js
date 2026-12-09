@@ -776,7 +776,7 @@ function drawDirectional(disp) {
         if (!focusCell) { note.text("Click a scatterplot point to see displacement directions."); return; }
         var selected = focusCell;
         note.text("Loading positions for " + selected.Cell_Line + " · " + selected.Field + " · cell " + selected.Cell_ID);
-        var path = "CPSC4030_6030_data/GT/" + encodeURIComponent(selected.Cell_Line) + "/GT_" + encodeURIComponent(selected.Field) + ".csv";
+        var path = "data/GT/" + encodeURIComponent(selected.Cell_Line) + "/GT_" + encodeURIComponent(selected.Field) + ".csv";
         if (!cache.has(path)) cache.set(path, d3.csv(path));
         cache.get(path).then(function (positions) {
             if (token !== request) return;

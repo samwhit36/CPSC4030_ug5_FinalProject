@@ -44,6 +44,34 @@
             color: #555;
         }
 
+        #github-button {
+            padding: 7px 13px;
+            cursor: pointer;
+            background-color: #B870FF;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+
+        #github-button:hover {
+            background-color: #8534F3;
+        }
+
+        #video-button {
+            padding: 7px 13px;
+            cursor: pointer;
+            background-color: #00ADEF;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+
+        #video-button:hover {
+            background-color: #008CC0;
+        }
+
         button {
             padding: 7px 13px;
             cursor: pointer;
@@ -113,6 +141,14 @@
     <header>
         <h1>Tracking Model Dashboard</h1>
         <span id="selection-label"></span>
+        <button id="github-button"
+                onclick="window.open('https://github.com/samwhit36/CPSC4030_ug5_FinalProject', '_blank')">
+            GitHub Repository
+        </button>
+        <button id="video-button"
+                onclick="window.open('YOUR_VIMEO_LINK_HERE', '_blank')">
+            Demo Video
+        </button>
         <button id="clear-selection">Clear selection (Esc)</button>
     </header>
 
@@ -125,7 +161,7 @@
     </div>
 
     <script src="https://d3js.org/d3.v7.min.js"></script>
-    <script src="dashboard.js"></script>
+    <script src="code/dashboard.js"></script>
 
 </body>
 </html>

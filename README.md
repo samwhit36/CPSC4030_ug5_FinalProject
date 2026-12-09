@@ -2,7 +2,7 @@
 
 **CPSC 4030 final project — Use Case 2: Choose a Model for a New Experiment**
 
-[Open the interactive dashboard](https://samwhit36.github.io/CPSC4030_ug5_FinalProject/) | [Project repository](https://github.com/samwhit36/CPSC4030_ug5_FinalProject)
+[Interactive Dashboard](https://samwhit36.github.io/CPSC4030_ug5_FinalProject/) | [Project Repository](https://github.com/samwhit36/CPSC4030_ug5_FinalProject) | [Demo Video](linkhere)
 
 ## Project overview
 
@@ -20,10 +20,10 @@ The project uses the supplied ground-truth annotations and predicted cell links.
 
 The source data and dashboard inputs are in the repository:
 
-- `CPSC4030_6030_data/`: project data, including ground-truth positions used for cell details.
-- `tracking_model_accuracy_summary.csv`: overall counts and model precision and recall.
-- `tracking_model_field_accuracy.csv`: model performance by cell line and field of view.
-- `displacement_comparison.csv`: ground-truth and predicted displacement for cell observations.
+- `data/`: project data, including ground-truth positions used for cell details.
+- `data/tracking_model_accuracy_summary.csv`: overall counts and model precision and recall.
+- `data/tracking_model_field_accuracy.csv`: model performance by cell line and field of view.
+- `data/displacement_comparison.csv`: ground-truth and predicted displacement for cell observations.
 
 ## Visualizations
 

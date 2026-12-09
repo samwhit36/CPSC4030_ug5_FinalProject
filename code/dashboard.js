@@ -4,9 +4,9 @@
 
 // ---------- CSV files (CHANGE `detail` to your real file name) ----------
 var FILES = {
-    summary: "tracking_model_accuracy_summary.csv",   // Model, Precision_Percent
-    detail: "tracking_model_field_accuracy.csv",            // Model, Cell_Line, Field, Precision_Percent, ...
-    displacement: "displacement_comparison.csv"       // Model, Cell_Line, GT_Displacement, Predicted_Displacement (+ Field, optional)
+    summary: "data/tracking_model_accuracy_summary.csv",   // Model, Precision_Percent
+    detail: "data/tracking_model_field_accuracy.csv",            // Model, Cell_Line, Field, Precision_Percent, ...
+    displacement: "data/displacement_comparison.csv"       // Model, Cell_Line, GT_Displacement, Predicted_Displacement (+ Field, optional)
 };
 
 // ---------- Shared selection state ----------

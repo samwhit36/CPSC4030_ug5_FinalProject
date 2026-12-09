@@ -533,7 +533,7 @@ function drawScatter(disp) {
         .attr("x", W - 10).attr("y", 72)
         .attr("text-anchor", "end").attr("font-size", 15).attr("fill", "#777")
         .attr("pointer-events", "none")
-        .text("Scroll to zoom \u00b7 drag to pan \u00b7 double-click to reset");
+        .text("Scroll or pinch to zoom \u00b7 drag to pan \u00b7 double-click to reset");
 
     // ---------- Hover tooltip (quadtree lookup instead of per-point <title>) ----------
     d3.selectAll(".scatter-tip").remove();
